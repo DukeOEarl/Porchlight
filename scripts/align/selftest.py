@@ -100,7 +100,7 @@ if __name__ == '__main__':
         ('farmland', 564927, 4098449, -61, 500, 6, 0),   # east of town: few buildings, hardest
         ('rotated', 546740, 4090009, 8, 300, 3, 1),      # frame stored 90 degrees off from its corners
     ]
-    results = [run(*c) for c in cases]
+    results = [run(*c[:6], flip90=c[6]) for c in cases]
     with open(os.path.join(OUT, 'results.json'), 'w') as f:
         json.dump(results, f, indent=1)
     print('\nSUMMARY')
