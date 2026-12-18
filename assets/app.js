@@ -42,7 +42,7 @@ L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapSe
 const R = 20037508.342789244;
 const ArcTiles = L.TileLayer.extend({
   getTileUrl(c) {
-    const n = Math.pow(2, c.z);  // tile grid at this zoom (tileSize may be 256 or 512)
+    const n = Math.pow(2, c.z) * 256 / this.options.tileSize;  // tiles across the world at this zoom
     const size = 2 * R / n, minx = -R + c.x * size, maxy = R - c.y * size, px = this.options.tileSize;
     return `${this.options.base}?bbox=${minx},${maxy - size},${minx + size},${maxy}` +
       `&bboxSR=3857&imageSR=3857&size=${px},${px}&format=${this.options.fmt}&transparent=true&f=image`;
