@@ -4,7 +4,7 @@ in UTM zone 16N (EPSG:32616, meters), cached on disk.
 A chip is (img: uint8 grayscale array, (x0, y1, res)) where (x0, y1) is the
 top-left corner in meters and res is meters per pixel.
 """
-import hashlib, os, time, urllib.request
+import hashlib, os, subprocess, time, urllib.error, urllib.request
 import numpy as np
 import cv2
 
@@ -28,20 +28,30 @@ def _get(url, tries=4):
         img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
         if img is not None:
             return img
+    last = None
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'Porchlight aligner (github.com/DukeOEarl/Porchlight)'})
-            with urllib.request.urlopen(req, timeout=120) as r:
-                data = r.read()
+            if i % 2 == 0:
+                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Porchlight aligner; github.com/DukeOEarl/Porchlight)',
+                                                           'Accept': 'image/png,image/*;q=0.9,*/*;q=0.5'})
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    data = r.read()
+            else:  # alternate with curl, which some servers treat differently
+                data = subprocess.run(['curl', '-sSfL', '--max-time', '120', '-A', 'Mozilla/5.0 (Porchlight aligner)', url],
+                                      check=True, capture_output=True).stdout
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
             if img is None:
-                raise ValueError(f'not an image: {data[:200]!r}')
+                raise ValueError(f'not an image: {data[:300]!r}')
             cv2.imwrite(path, img)
             return img
+        except urllib.error.HTTPError as e:
+            body = e.read()[:300]
+            last = f'HTTP {e.code} {body!r}'
         except Exception as e:
-            if i == tries - 1:
-                raise
-            time.sleep(2 + 3 * i)
+            last = repr(e)
+        print(f'  fetch retry {i+1}/{tries}: {last}\n    {url}', flush=True)
+        time.sleep(2 + 3 * i)
+    raise RuntimeError(f'could not fetch reference image: {last}')
 
 
 def chip(ref, x0, y0, x1, y1, res):
