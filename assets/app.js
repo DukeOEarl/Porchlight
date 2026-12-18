@@ -56,7 +56,7 @@ const aerial = (l, pane) => (tiles[l.id + pane] ||= KyImage(l.svc, {
 }));
 // Road names and route numbers: USGS National Transportation Dataset (public domain), 512px tiles so fewer labels are cut at tile edges.
 const labels = new ArcTiles('', {base:'https://carto.nationalmap.gov/arcgis/rest/services/transportation/MapServer/export', fmt:'png32',
-  pane:'labels', tileSize:512, minZoom:10, maxZoom:20, attribution:'Roads: USGS The National Map'}).addTo(map);
+  pane:'labels', tileSize:512, minZoom:10, maxZoom:20, attribution:'Roads: USGS The National Map'});  // off by default; the Road names button turns it on
 
 /* ---------- state ---------- */
 const N = LAYERS.length;
