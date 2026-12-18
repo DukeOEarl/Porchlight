@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porchlight · Warren County, KY</title>
+<meta name="description" content="A community map of family stories, photos and memories from Warren County, Kentucky, on real aerial photos from the 1990s to today.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top">
+  <h1><i></i>Porchlight</h1>
+  <span class="where">Warren County, Kentucky</span>
+  <a class="about" href="#about">About</a>
+</header>
+
+<main>
+  <section id="mapwrap">
+    <div id="map" aria-label="Map of Warren County"></div>
+    <div id="handle" role="slider" aria-label="Compare divider" tabindex="0" hidden></div>
+    <div class="badge" id="bA">2022–24</div>
+    <div class="badge" id="bB" hidden>2022–24</div>
+    <div id="banner" hidden>Tap the place where it happened <button id="cancelAdd" type="button">Cancel</button></div>
+  </section>
+
+  <section class="controls">
+    <div class="years">
+      <div class="yhead"><h2 id="yLabel">2022–24</h2><span id="ySub">KyFromAbove Phase 3</span></div>
+      <div class="chips" id="chips" role="radiogroup" aria-label="Aerial photo year"></div>
+    </div>
+    <div class="acts">
+      <button class="btn pri" id="addBtn" type="button">+ Add a story</button>
+      <button class="btn" id="cmpBtn" type="button" aria-pressed="false">Compare two years</button>
+      <button class="btn" id="lblBtn" type="button" aria-pressed="true">Street names</button>
+    </div>
+    <div class="cmpPick" id="cmpPick" hidden>
+      <label>Left<select id="selA"></select></label>
+      <label>Right<select id="selB"></select></label>
+    </div>
+  </section>
+
+  <section class="stories">
+    <div class="shead"><h2>Stories and places</h2><input id="q" type="search" placeholder="Search stories, places, names, years" aria-label="Search"></div>
+    <ul id="list"></ul>
+  </section>
+
+  <section class="about" id="about">
+    <h2>About Porchlight</h2>
+    <p>Porchlight is an open map of family stories, photos and memories, pinned to the places where they happened. It starts here in Warren County.</p>
+    <p>Anyone can share a story. Every story is reviewed before it appears on the map.</p>
+    <p class="note">Aerial photos: KyFromAbove and USDA NAIP via the Kentucky Division of Geographic Information (public domain). The 1990s layer is USGS black-and-white imagery, and its exact year varies by area. Street names © OpenStreetMap contributors © CARTO.</p>
+  </section>
+</main>
+
+<div class="sheet" id="sheet" role="dialog" aria-label="Story"><div class="in" id="sheetIn"></div></div>
+<div class="sheet" id="addSheet" role="dialog" aria-label="Add a story"><div class="in">
+  <button class="x" id="addClose" type="button" aria-label="Close">×</button>
+  <h3>Share a story from this spot</h3>
+  <p id="addWhere" class="note"></p>
+  <p>You'll finish on GitHub, where you can write your story and attach photos. A free GitHub account is needed for now.</p>
+  <p class="note">Stories are reviewed before they appear. Only share photos you have the right to share.</p>
+  <a class="btn pri" id="ghLink" href="#" target="_blank" rel="noopener">Continue on GitHub</a>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

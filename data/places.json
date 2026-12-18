@@ -1,0 +1,65 @@
+[
+  {
+    "id": "fountain-square",
+    "title": "Fountain Square",
+    "place": "Downtown Bowling Green",
+    "year": 1798,
+    "lat": 36.9917, "lng": -86.4435, "approx": true,
+    "text": "The heart of historic downtown Bowling Green, which was founded by pioneers in 1798.\n\nGrew up shopping, working or courting around the square? Share what it was like.",
+    "source": "https://en.wikipedia.org/wiki/Bowling_Green,_Kentucky"
+  },
+  {
+    "id": "ln-depot",
+    "title": "L&N Depot",
+    "place": "Historic RailPark & Train Museum",
+    "year": 1925,
+    "lat": 36.9951, "lng": -86.4325, "approx": true,
+    "text": "The current depot opened on October 2, 1925, the third L&N depot to serve Bowling Green. The last passenger train left on October 6, 1979. Today it houses the Historic RailPark & Train Museum.\n\nDid your family ride the train from here, or work for the railroad?",
+    "source": "https://en.wikipedia.org/wiki/Bowling_Green_station_(Kentucky)"
+  },
+  {
+    "id": "college-hill",
+    "title": "College Hill",
+    "place": "Western Kentucky University",
+    "year": 1911,
+    "lat": 36.9871, "lng": -86.4552, "approx": true,
+    "text": "Western Kentucky State Normal School was established as a state institution in 1906 and moved from downtown to the top of College Hill in 1911.",
+    "source": "https://digitalcommons.wku.edu/exhibit_1997/10"
+  },
+  {
+    "id": "lost-river-cave",
+    "title": "Lost River Cave",
+    "place": "Lost River Cave",
+    "year": 1934,
+    "lat": 36.9539, "lng": -86.4724, "approx": true,
+    "text": "In 1934 the Cavern Nite Club opened in the mouth of the cave, popular for its cool temperatures. A nonprofit formed in 1990 to restore the site, and the cave reopened to the public in 1997.\n\nDid anyone in your family dance at the Cavern?",
+    "source": "https://en.wikipedia.org/wiki/Lost_River_Cave"
+  },
+  {
+    "id": "corvette",
+    "title": "Corvette Plant and National Corvette Museum",
+    "place": "Corvette Drive",
+    "year": 1981,
+    "lat": 37.0027, "lng": -86.3741, "approx": true,
+    "text": "General Motors moved Corvette assembly from St. Louis to Bowling Green in 1981. The National Corvette Museum opened next door in September 1994.",
+    "source": "https://en.wikipedia.org/wiki/National_Corvette_Museum"
+  },
+  {
+    "id": "smiths-grove",
+    "title": "Smiths Grove",
+    "place": "Smiths Grove",
+    "year": 1850,
+    "lat": 37.0525, "lng": -86.2075, "approx": true,
+    "text": "In the 1850s the Louisville and Nashville Railroad laid tracks through Warren County and built depots in Bowling Green, Smiths Grove and Woodburn.",
+    "source": "https://digitalcommons.wku.edu/exhibit_1997/1"
+  },
+  {
+    "id": "woodburn",
+    "title": "Woodburn",
+    "place": "Woodburn",
+    "year": 1850,
+    "lat": 36.8418, "lng": -86.5297, "approx": true,
+    "text": "One of the Warren County towns that got an L&N depot when the railroad came through in the 1850s.",
+    "source": "https://digitalcommons.wku.edu/exhibit_1997/1"
+  }
+]

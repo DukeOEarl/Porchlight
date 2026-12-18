@@ -1,0 +1,72 @@
+name: Share a story
+description: Add a family story, photo or memory to the Porchlight map. Stories are reviewed before they appear.
+title: "[Story] "
+labels: ["story"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing! A reviewer will read your story before it goes on the map. You can drag photos into the Photos box.
+  - type: input
+    id: year
+    attributes:
+      label: Year
+      description: A guess is fine, like 1962.
+      placeholder: "1962"
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Place name
+      placeholder: Corner of State Street and Main
+  - type: input
+    id: lat
+    attributes:
+      label: Latitude
+      description: Filled in from the map. Leave as is.
+    validations:
+      required: true
+  - type: input
+    id: lng
+    attributes:
+      label: Longitude
+      description: Filled in from the map. Leave as is.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Memory
+        - "Mystery: ask the community"
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: The story
+      description: What happened here? Who was there?
+    validations:
+      required: true
+  - type: textarea
+    id: photos
+    attributes:
+      label: Photos
+      description: Optional. Drag images here.
+  - type: input
+    id: name
+    attributes:
+      label: Your name or initials
+      description: Shown with the story. Leave blank to show "a neighbor".
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Before you share
+      options:
+        - label: I have the right to share these photos and this story.
+          required: true
+        - label: I understand the story will be public on the map once approved.
+          required: true
