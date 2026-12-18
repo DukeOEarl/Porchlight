@@ -27,9 +27,15 @@
   </section>
 
   <section class="controls">
-    <div class="years">
+    <div class="years" id="years">
       <div class="yhead"><h2 id="yLabel">2022–24</h2><span id="ySub">KyFromAbove Phase 3</span></div>
-      <div class="chips" id="chips" role="radiogroup" aria-label="Aerial photo year"></div>
+      <div class="slide">
+        <button class="play" id="playBtn" type="button" aria-label="Play through the years">▶</button>
+        <div class="track">
+          <input type="range" id="yr" min="0" max="1000" step="1" value="1000" aria-label="Year">
+          <div class="ticks" id="ticks"></div>
+        </div>
+      </div>
     </div>
     <div class="acts">
       <button class="btn pri" id="addBtn" type="button">+ Add a story</button>

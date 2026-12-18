@@ -39,9 +39,15 @@ a{color:var(--sage)}
 .yhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
 .yhead h2{font-size:28px}
 .yhead span{color:var(--mut);font-size:14px;text-align:right}
-.chips{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
-.chips button{flex:none;scroll-snap-align:start;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--bg);font-weight:700;font-size:14px}
-.chips button[aria-checked=true]{background:var(--acc);border-color:var(--acc);color:#1a0d08}
+.slide{display:flex;align-items:flex-start;gap:12px}
+.play{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--acc);color:#1a0d08;font-size:16px;font-weight:700}
+.track{flex:1;padding:0 10px}
+#yr{width:100%;height:44px;margin:0;accent-color:var(--acc)}
+.ticks{position:relative;height:30px;margin-top:-6px}
+.ticks button{position:absolute;transform:translateX(-50%);border:0;background:none;color:var(--mut);font-size:12px;font-weight:700;padding:4px 2px;min-height:30px;white-space:nowrap}
+.ticks button::before{content:"";position:absolute;left:50%;top:-4px;width:2px;height:6px;background:var(--mut)}
+.ticks button.on{color:var(--ink)}
+@media(max-width:600px){.ticks button:nth-child(even){top:14px}.ticks{height:44px}}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-weight:700;text-decoration:none;color:var(--ink)}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#1a0d08}

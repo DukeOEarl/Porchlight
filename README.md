@@ -10,6 +10,7 @@ Slide through real aerial photos of the county from the 1990s to today, compare 
   - 1990s USGS black-and-white photos (exact year varies by area)
   - USDA NAIP: 2004, 2008, 2016
   - KyFromAbove: 2012–14, 2019–22, 2022–24 (3-inch)
+- **Time slider:** drag it and the whole landscape cross-fades from one year's photos into the next. **Play** runs through every year on its own.
 - **Compare two years** with a swipe divider.
 - **Place pins** for a few landmarks, with sources (`data/places.json`). Their locations are approximate and should be checked.
 - **Story submissions** through a GitHub issue form, with a reviewer approving each one before it appears.
@@ -40,6 +41,10 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+## Older aerials
+
+HistoricAerials.com has Warren County photos going back further, but its FAQ says redistribution isn't permitted without written authorization, and it offers no tile service. Ask them about a partnership before using any of it. The free route is USGS EarthExplorer and USDA aerial frames, which need georeferencing (see `docs/ROADMAP.md`).
 
 ## Data and credits
 

@@ -54,41 +54,105 @@ const aerial = (l, pane) => (tiles[l.id + pane] ||= new KyImage('', {
 const labels = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {pane:'labels', maxZoom:20}).addTo(map);
 
 /* ---------- state ---------- */
-let cur = LAYERS[LAYERS.length - 1], left = LAYERS[0], right = cur;
+const N = LAYERS.length;
+let pos = N - 1;                 // slider position: 0 = oldest layer, N-1 = newest; fractions blend
+let left = LAYERS[0], right = LAYERS[N - 1];
 let compare = false, split = .5, adding = false, query = '', selId = null;
 let items = [];
 const markers = new Map();
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- years ---------- */
-$('chips').innerHTML = LAYERS.map(l => `<button type="button" role="radio" data-id="${l.id}">${esc(l.label)}</button>`).join('');
-const opts = LAYERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('');
-$('selA').innerHTML = opts; $('selB').innerHTML = opts;
+/* ---------- the time slider ----------
+   Position p between layers i and i+1 shows layer i fully and layer i+1 on top
+   at opacity (p - i), so dragging cross-fades the whole landscape. The layers
+   just before and after are kept loaded at opacity 0 so the next fade is ready. */
+function blend() {
+  const i = Math.min(N - 2, Math.floor(pos)), t = pos - i;
+  const want = new Map([[i, 1], [i + 1, t]]);
+  if (i > 0) want.set(i - 1, 0);
+  if (i + 2 < N) want.set(i + 2, 0);
+  for (const k in tiles) {
+    const lyr = tiles[k];
+    if (lyr.options.pane !== 'aerialA' || !map.hasLayer(lyr)) continue;
+    if (!want.has(LAYERS.findIndex(l => l.svc === lyr.options.svc))) map.removeLayer(lyr);
+  }
+  want.forEach((op, idx) => {
+    const lyr = aerial(LAYERS[idx], 'aerialA');
+    lyr.setZIndex(idx).setOpacity(op);
+    if (!map.hasLayer(lyr)) lyr.addTo(map);
+  });
+  const near = LAYERS[Math.round(pos)];
+  $('yLabel').textContent = t > .12 && t < .88 ? `${LAYERS[i].label} → ${LAYERS[i + 1].label}` : near.label;
+  $('ySub').textContent = near.sub;
+  $('bA').textContent = 'Aerial · ' + near.label;
+  $('yr').value = Math.round(pos / (N - 1) * 1000);
+  $('yr').setAttribute('aria-valuetext', near.label);
+  [...$('ticks').children].forEach((b, k) => b.classList.toggle('on', k === Math.round(pos)));
+}
 
 function show() {
   for (const k in tiles) if (map.hasLayer(tiles[k])) map.removeLayer(tiles[k]);
   if (compare) {
-    aerial(left, 'aerialA').addTo(map); aerial(right, 'aerialB').addTo(map);
+    stop();
+    aerial(left, 'aerialA').setZIndex(0).setOpacity(1).addTo(map);
+    aerial(right, 'aerialB').setZIndex(0).setOpacity(1).addTo(map);
     $('bA').textContent = '◀ ' + left.label; $('bB').textContent = right.label + ' ▶';
     $('yLabel').textContent = `${left.label} vs ${right.label}`; $('ySub').textContent = 'Drag the divider to compare';
-  } else {
-    aerial(cur, 'aerialA').addTo(map);
-    $('bA').textContent = 'Aerial · ' + cur.label;
-    $('yLabel').textContent = cur.label; $('ySub').textContent = cur.sub;
-  }
+  } else blend();
   $('bB').hidden = $('handle').hidden = !compare; $('cmpPick').hidden = !compare;
+  $('years').querySelector('.slide').hidden = compare;
   $('selA').value = left.id; $('selB').value = right.id;
-  for (const b of $('chips').children) b.setAttribute('aria-checked', String(!compare && b.dataset.id === cur.id));
   clip();
 }
-$('chips').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  cur = LAYERS.find(l => l.id === b.dataset.id);
-  if (compare) { compare = false; $('cmpBtn').setAttribute('aria-pressed', 'false'); }
-  show();
-});
+
+$('ticks').innerHTML = LAYERS.map((l, k) => `<button type="button" data-k="${k}" style="left:${k / (N - 1) * 100}%">${esc(l.label)}</button>`).join('');
+$('ticks').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { stop(); glideTo(+b.dataset.k); } });
+$('yr').addEventListener('input', e => { stop(); pos = e.target.value / 1000 * (N - 1); blend(); });
+
+/* glide smoothly to a layer, e.g. when a tick or a story is chosen */
+let glide = null;
+function glideTo(target) {
+  cancelAnimationFrame(glide);
+  if (reduced) { pos = target; blend(); return; }
+  const from = pos, t0 = performance.now(), dur = 300 + 350 * Math.abs(target - from);
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    pos = from + (target - from) * e; blend();
+    if (k < 1) glide = requestAnimationFrame(step);
+  };
+  glide = requestAnimationFrame(step);
+}
+
+/* Play: hold on each year, then fade to the next; loops back to the start */
+let playing = false, raf = null;
+const HOLD = 900, FADE = 1600;
+function play() {
+  if (compare) { compare = false; $('cmpBtn').setAttribute('aria-pressed', 'false'); show(); }
+  cancelAnimationFrame(glide);
+  if (pos >= N - 1.001) { pos = 0; blend(); }
+  playing = true; $('playBtn').textContent = '❚❚'; $('playBtn').setAttribute('aria-label', 'Pause');
+  let base = Math.floor(pos), t0 = performance.now() - (pos - base) * FADE - HOLD;
+  const step = now => {
+    if (!playing) return;
+    const el = now - t0;
+    if (el < HOLD) pos = base;
+    else if (el < HOLD + FADE) { const k = (el - HOLD) / FADE; pos = base + (reduced ? (k > .5 ? 1 : 0) : k * k * (3 - 2 * k)); }
+    else { base++; pos = base; t0 = now; if (base >= N - 1) { blend(); stop(); return; } }
+    blend(); raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+function stop() {
+  playing = false; cancelAnimationFrame(raf);
+  $('playBtn').textContent = '▶'; $('playBtn').setAttribute('aria-label', 'Play through the years');
+}
+$('playBtn').onclick = () => playing ? stop() : play();
+
+const opts = LAYERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('');
+$('selA').innerHTML = opts; $('selB').innerHTML = opts;
 $('cmpBtn').onclick = () => {
   compare = !compare; $('cmpBtn').setAttribute('aria-pressed', String(compare));
-  if (compare) { right = LAYERS[LAYERS.length - 1]; left = cur === right ? LAYERS[0] : cur; }
+  if (compare) { right = LAYERS[N - 1]; const near = LAYERS[Math.round(pos)]; left = near === right ? LAYERS[0] : near; }
   show();
 };
 $('selA').onchange = e => { left = LAYERS.find(l => l.id === e.target.value); show(); };
@@ -160,7 +224,7 @@ function openStory(id) {
   const s = items.find(x => x.id === id); if (!s) return;
   selId = id; drawMarkers(); closeAdd();
   const k = kindOf(s);
-  if (s.year && !compare) { const l = layerFor(+s.year); if (l !== cur && +s.year >= 1990) { cur = l; show(); } }
+  if (s.year && !compare && +s.year >= 1990) { stop(); glideTo(LAYERS.indexOf(layerFor(+s.year))); }
   const photos = (s.photos || []).filter(okPhoto);
   $('sheetIn').innerHTML = `<button class="x" type="button" data-close aria-label="Close">×</button>
     ${k === 'mystery' ? '<span class="tag">Mystery · can you help?</span>' : k === 'place' ? '<span class="tag" style="background:#f2d27a">Place</span>' : ''}
