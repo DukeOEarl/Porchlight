@@ -25,6 +25,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-gdal python3-opencv python3-scipy python3-numpy
           python3 -c "import cv2, scipy; print('opencv', cv2.__version__, 'scipy', scipy.__version__)"
+      - name: Check access to Kentucky image services
+        run: |
+          U='https://kyraster.ky.gov/arcgis/rest/services/ImageServices/Ky_NAIP_2004_1M/ImageServer/exportImage?bbox=546481,4091056,552561,4097136&bboxSR=32616&imageSR=32616&size=500,500&format=png&f=image'
+          for ua in 'Porchlight aligner (github.com/DukeOEarl/Porchlight)' 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'; do
+            curl -s -o /tmp/k.png -w "UA[$ua] -> %{http_code} %{content_type} %{size_download}B\n" -A "$ua" "$U" || true
+          done
+          curl -s -o /dev/null -w "service info -> %{http_code}\n" 'https://kyraster.ky.gov/arcgis/rest/services/ImageServices/Ky_NAIP_2004_1M/ImageServer?f=json' || true
+          head -c 300 /tmp/k.png | strings | head -5 || true
       - name: Align test frames
         run: python3 scripts/align/selftest.py align-test
       - uses: actions/upload-artifact@v4
