@@ -6,6 +6,7 @@ Slide through real aerial photos of the county from the 1990s to today, compare 
 
 ## What's here (v0.1)
 
+- **Historical maps** from the USGS Historical Topographic Map Collection: 1920s (1:62,500), 1950s and 1960s (1:24,000), built into tiles at deploy time by `scripts/build_history.py` and cached.
 - **Live map** on Kentucky's public-domain aerial imagery, loaded straight from the state's image services:
   - 1990s USGS black-and-white photos (exact year varies by area)
   - USDA NAIP: 2004, 2008, 2016

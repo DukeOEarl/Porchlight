@@ -9,8 +9,8 @@ const REPO = 'DukeOEarl/Porchlight';
 const KY = 'https://kyraster.ky.gov/arcgis/rest/services/ImageServices/';
 
 /* Aerial layers, oldest first. `svc` is a Kentucky ArcGIS ImageServer. */
-const LAYERS = [
-  {id:'1990s', label:'1990s', sub:'USGS black-and-white photos (exact year varies by area)', svc:'Ky_DOQ_BW_PHASE1_1M', from:1990, to:1999},
+let LAYERS = [
+  {id:'1990s', label:'1990s', sub:'USGS black-and-white photos (exact year varies by area)', svc:'Ky_DOQ_BW_PHASE1_1M', from:1976, to:1999},
   {id:'2004',  label:'2004',  sub:'USDA NAIP, 1-meter', svc:'Ky_NAIP_2004_1M', from:2000, to:2005},
   {id:'2008',  label:'2008',  sub:'USDA NAIP, 1-meter', svc:'Ky_NAIP_2008_1M', from:2006, to:2009},
   {id:'2012',  label:'2012–14', sub:'KyFromAbove Phase 1', svc:'Ky_KYAPED_Imagery_WGS84WM', from:2010, to:2014},
@@ -18,7 +18,8 @@ const LAYERS = [
   {id:'2020',  label:'2019–22', sub:'KyFromAbove Phase 2', svc:'Ky_KYAPED_Phase2_6IN_WGS84WM', from:2018, to:2021},
   {id:'2024',  label:'2022–24', sub:'KyFromAbove Phase 3, 3-inch', svc:'Ky_KYAPED_Phase3_3IN_WGS84WM', from:2022, to:9999}
 ];
-const layerFor = year => LAYERS.find(l => year <= l.to) || LAYERS[0];
+const layerFor = year => LAYERS.find(l => year <= l.to) || LAYERS[LAYERS.length - 1];
+const word = l => l.kind === 'map' ? 'Map' : 'Aerial';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -50,7 +51,11 @@ const ArcTiles = L.TileLayer.extend({
 });
 const KyImage = (svc, o) => new ArcTiles('', {base:`${KY}${svc}/ImageServer/exportImage`, fmt:'jpgpng', svc, ...o});
 const tiles = {};
-const aerial = (l, pane) => (tiles[l.id + pane] ||= KyImage(l.svc, {
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const aerial = (l, pane) => (tiles[l.id + pane] ||= l.url
+  ? L.tileLayer(l.url, {lid:l.id, pane, maxZoom:20, maxNativeZoom:l.maxzoom, minNativeZoom:10, keepBuffer:1, errorTileUrl:BLANK,
+      attribution:'Historical maps: USGS Historical Topographic Map Collection'})
+  : KyImage(l.svc, {lid:l.id,
   pane, maxZoom:20, maxNativeZoom:20, keepBuffer:1,
   attribution:'Aerials: KyFromAbove / USDA NAIP, Kentucky Division of Geographic Information'
 }));
@@ -59,7 +64,7 @@ const labels = new ArcTiles('', {base:'https://carto.nationalmap.gov/arcgis/rest
   pane:'labels', tileSize:512, minZoom:10, maxZoom:20, attribution:'Roads: USGS The National Map'});  // off by default; the Road names button turns it on
 
 /* ---------- state ---------- */
-const N = LAYERS.length;
+let N = LAYERS.length;
 let pos = N - 1;                 // slider position: 0 = oldest layer, N-1 = newest; fractions blend
 let left = LAYERS[0], right = LAYERS[N - 1];
 let compare = false, split = .5, adding = false, query = '', selId = null;
@@ -79,7 +84,7 @@ function blend() {
   for (const k in tiles) {
     const lyr = tiles[k];
     if (lyr.options.pane !== 'aerialA' || !map.hasLayer(lyr)) continue;
-    if (!want.has(LAYERS.findIndex(l => l.svc === lyr.options.svc))) map.removeLayer(lyr);
+    if (!want.has(LAYERS.findIndex(l => l.id === lyr.options.lid))) map.removeLayer(lyr);
   }
   want.forEach((op, idx) => {
     const lyr = aerial(LAYERS[idx], 'aerialA');
@@ -89,7 +94,7 @@ function blend() {
   const near = LAYERS[Math.round(pos)];
   $('yLabel').textContent = t > .12 && t < .88 ? `${LAYERS[i].label} → ${LAYERS[i + 1].label}` : near.label;
   $('ySub').textContent = near.sub;
-  $('bA').textContent = 'Aerial · ' + near.label;
+  $('bA').textContent = word(near) + ' · ' + near.label;
   $('yr').value = Math.round(pos / (N - 1) * 1000);
   $('yr').setAttribute('aria-valuetext', near.label);
   [...$('ticks').children].forEach((b, k) => b.classList.toggle('on', k === Math.round(pos)));
@@ -110,7 +115,12 @@ function show() {
   clip();
 }
 
-$('ticks').innerHTML = LAYERS.map((l, k) => `<button type="button" data-k="${k}" style="left:${k / (N - 1) * 100}%">${esc(l.label)}</button>`).join('');
+function buildYears() {
+  N = LAYERS.length;
+  $('ticks').innerHTML = LAYERS.map((l, k) => `<button type="button" data-k="${k}" style="left:${k / (N - 1) * 100}%">${esc(l.label)}</button>`).join('');
+  const opts = LAYERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('');
+  $('selA').innerHTML = opts; $('selB').innerHTML = opts;
+}
 $('ticks').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { stop(); glideTo(+b.dataset.k); } });
 $('yr').addEventListener('input', e => { stop(); pos = e.target.value / 1000 * (N - 1); blend(); });
 
@@ -153,8 +163,6 @@ function stop() {
 }
 $('playBtn').onclick = () => playing ? stop() : play();
 
-const opts = LAYERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('');
-$('selA').innerHTML = opts; $('selB').innerHTML = opts;
 $('cmpBtn').onclick = () => {
   compare = !compare; $('cmpBtn').setAttribute('aria-pressed', String(compare));
   if (compare) { right = LAYERS[N - 1]; const near = LAYERS[Math.round(pos)]; left = near === right ? LAYERS[0] : near; }
@@ -229,7 +237,7 @@ function openStory(id) {
   const s = items.find(x => x.id === id); if (!s) return;
   selId = id; drawMarkers(); closeAdd();
   const k = kindOf(s);
-  if (s.year && !compare && +s.year >= 1990) { stop(); glideTo(LAYERS.indexOf(layerFor(+s.year))); }
+  if (s.year && !compare) { stop(); glideTo(LAYERS.indexOf(layerFor(+s.year))); }
   const photos = (s.photos || []).filter(okPhoto);
   $('sheetIn').innerHTML = `<button class="x" type="button" data-close aria-label="Close">×</button>
     ${k === 'mystery' ? '<span class="tag">Mystery · can you help?</span>' : k === 'place' ? '<span class="tag" style="background:#f2d27a">Place</span>' : ''}
@@ -277,5 +285,17 @@ Promise.all([load('data/places.json'), load('data/stories.json')]).then(([places
   renderList(); drawMarkers();
 });
 
-show();
+/* Historical map eras are built at deploy time (scripts/build_history.py) into tiles/eras.json.
+   Whatever exists is added in front of the aerial photos; without it the slider starts at the 1990s. */
+const ERA_RANGE = {'1920s':[0, 1945], '1950s':[1946, 1958], '1960s':[1959, 1975]};
+fetch('tiles/eras.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : []).catch(() => []).then(eras => {
+  const old = (Array.isArray(eras) ? eras : []).filter(e => e && ERA_RANGE[e.id]).map(e => ({
+    id:e.id, kind:'map', label:String(e.label || e.id), sub:String(e.sub || 'USGS topographic map'),
+    url:`tiles/${e.id}/{z}/{x}/{y}.webp`, maxzoom:Math.min(18, +e.maxzoom || 15),
+    from:ERA_RANGE[e.id][0], to:ERA_RANGE[e.id][1]
+  }));
+  LAYERS = [...old, ...LAYERS];
+  pos = LAYERS.length - 1; left = LAYERS[0]; right = LAYERS[LAYERS.length - 1];
+  buildYears(); show();
+});
 })();

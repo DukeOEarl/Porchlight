@@ -14,22 +14,43 @@ permissions:
   pages: write
   id-token: write
 
+# Don't cancel a running build: the first one builds the historical map tiles and caches them.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      # Historical USGS topo maps → tiles. Slow the first time, then reused from the cache
+      # until scripts/build_history.py changes.
+      - name: Restore historical map tiles
+        id: history
+        uses: actions/cache@v4
+        with:
+          path: history
+          key: history-${{ hashFiles('scripts/build_history.py') }}
+      - name: Build historical map tiles
+        if: steps.history.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin python3-gdal
+          gdalinfo --version
+          python3 scripts/build_history.py history
+          du -sh history/tiles/* || true
+
       - name: Assemble site
         run: |
           mkdir -p _site
           cp -r index.html assets data _site/
+          if [ -d history/tiles ]; then cp -r history/tiles _site/; fi
       - name: Build approved stories
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
