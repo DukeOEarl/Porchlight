@@ -43,20 +43,19 @@ def edges(img):
     return m / (m.mean() + 1e-6)
 
 
-_sift = None
+_sift = {}
 
 
-def sift():
-    global _sift
-    if _sift is None:
-        _sift = cv2.SIFT_create(nfeatures=12000, contrastThreshold=0.015)
-    return _sift
+def sift(n):
+    if n not in _sift:
+        _sift[n] = cv2.SIFT_create(nfeatures=n, contrastThreshold=0.015)
+    return _sift[n]
 
 
-def match(a, b, mask_a=None, ratio=0.8):
+def match(a, b, mask_a=None, ratio=0.8, n=12000):
     """SIFT matches a->b. Returns (pts_a, pts_b) float32 arrays."""
-    ka, da = sift().detectAndCompute(a, mask_a)
-    kb, db = sift().detectAndCompute(b, None)
+    ka, da = sift(n).detectAndCompute(a, mask_a)
+    kb, db = sift(n).detectAndCompute(b, None)
     if da is None or db is None or len(ka) < 8 or len(kb) < 8:
         return np.empty((0, 2), np.float32), np.empty((0, 2), np.float32)
     knn = cv2.BFMatcher(cv2.NORM_L2).knnMatch(da, db, k=2)
@@ -126,54 +125,79 @@ def edge_search(F, Fm, R, log=print):
     return S
 
 
-def coarse(frame, H0, ref, res, margin, try_rotations=True, model='similarity', log=print):
-    """Refine frame->world mapping H0 by matching the whole frame to the reference.
-    Returns (inliers, H) or None."""
+def _warp_setup(frame, H, ref, res, margin):
     h, w = frame.shape[:2]
-    best = None
+    box = bbox(footprint(H, w, h), margin)
+    R, geo = chip(ref, *box, res)
+    T = world_to_px(geo)
+    A = T @ H
+    F = cv2.warpPerspective(frame, A, (R.shape[1], R.shape[0]), flags=cv2.INTER_AREA)
+    Fm = cv2.warpPerspective(valid_mask(frame), A, (R.shape[1], R.shape[0]), flags=cv2.INTER_NEAREST)
+    return R, T, A, F, Fm
+
+
+def place(frame, H0, ref, size, try_rotations=True, log=print):
+    """Step 2a: find where the frame sits using road and field outlines, which survive
+    decades better than buildings or trees. Tries each 90-degree orientation, small
+    rotations (+-10 deg) and scale changes (+-8%), and finds the shift by phase correlation."""
+    h, w = frame.shape[:2]
+    res, margin = 5.0, max(700, 0.3 * size)
+    found = {}
     for k in (range(4) if try_rotations else [0]):
         Hk = H0 @ rot90(k, w, h)
-        box = bbox(footprint(Hk, w, h), margin)
-        R, geo = chip(ref, *box, res)
-        T = world_to_px(geo)
-        A = T @ Hk
-        F = cv2.warpPerspective(frame, A, (R.shape[1], R.shape[0]), flags=cv2.INTER_AREA)
-        Fm = cv2.warpPerspective(valid_mask(frame), A, (R.shape[1], R.shape[0]), flags=cv2.INTER_NEAREST)
-        pa, pb = match(prep(F), prep(R), mask_a=Fm, ratio=0.85)
-        Hc, n = None, 0
-        if len(pa) >= 8:
-            if model == 'homography' and len(pa) >= 40:
-                Hc, inl = cv2.findHomography(pa, pb, cv2.USAC_MAGSAC, 3.0 * 2.5 / res, maxIters=20000, confidence=0.9999)
-            else:
-                M, inl = cv2.estimateAffinePartial2D(pa, pb, method=cv2.RANSAC, ransacReprojThreshold=max(2.0, 6.0 / res),
-                                                     maxIters=20000, confidence=0.999)
-                Hc = _to3(M) if M is not None else None
-            n = int(inl.sum()) if inl is not None else 0
-        log(f'  coarse rot {k*90:3d} @ {res:.1f} m: {len(pa)} matches, {n} inliers')
-        if Hc is not None and n >= 10 and (best is None or n > best[0]):
-            best = (n, np.linalg.inv(T) @ Hc @ A)
-        if best and best[0] > 60 and k == 0:
-            break  # the published orientation was right; no need to try others
-    if best is None and not try_rotations:
-        return None
-    if best is None:
-        # backup: edge-based search around the published corners (orientation as published)
-        box = bbox(footprint(H0, w, h), margin)
-        R, geo = chip(ref, *box, res)
-        T = world_to_px(geo)
-        A = T @ H0
-        F = cv2.warpPerspective(frame, A, (R.shape[1], R.shape[0]), flags=cv2.INTER_AREA)
-        Fm = cv2.warpPerspective(valid_mask(frame), A, (R.shape[1], R.shape[0]), flags=cv2.INTER_NEAREST)
-        S = edge_search(F, Fm, R, log)
-        if S is not None:
-            best = (0, np.linalg.inv(T) @ S @ A)
-    return best
+        R, T, A, F, Fm = _warp_setup(frame, Hk, ref, res, margin)
+        a = edges(F) * (Fm > 0)
+        b = edges(R)
+        H_, W_ = R.shape
+        win = cv2.createHanningWindow((W_, H_), cv2.CV_32F)
+        best = None
+        for ang in np.arange(-10, 10.01, 2.0):
+            for sc in (0.92, 0.96, 1.0, 1.04, 1.08):
+                S = cv2.getRotationMatrix2D((W_ / 2, H_ / 2), ang, sc)
+                (dx, dy), resp = cv2.phaseCorrelate(cv2.warpAffine(a, S, (W_, H_)), b, win)
+                if best is None or resp > best[0]:
+                    best = (resp, ang, sc, dx, dy, S)
+        resp, ang, sc, dx, dy, S = best
+        S = _to3(S); S[0, 2] += dx; S[1, 2] += dy
+        found[k] = (resp, np.linalg.inv(T) @ S @ A)
+        log(f'  place rot {k*90:3d}: response {resp:.3f} (turn {ang:+.0f} deg, scale {sc:.2f}, shift {dx*res:+.0f},{-dy*res:+.0f} m)')
+    k0 = max(found, key=lambda k: found[k][0])
+    if 0 in found and k0 != 0 and found[0][0] >= 0.8 * found[k0][0]:
+        k0 = 0  # keep the published orientation unless another is clearly better
+    return found[k0]
+
+
+def refine(frame, H, ref, res, margin, model, log=print):
+    """Step 2b: tighten the placement with SIFT features. Keeps H if matches are weak."""
+    R, T, A, F, Fm = _warp_setup(frame, H, ref, res, margin)
+    pa, pb = match(prep(F), prep(R), mask_a=Fm, ratio=0.85)
+    if len(pa) < 12:
+        log(f'  refine @ {res:.1f} m: {len(pa)} matches, kept previous placement')
+        return H, 0
+    if model == 'homography':
+        Hc, inl = cv2.findHomography(pa, pb, cv2.USAC_MAGSAC, max(1.5, 4.0 / res), maxIters=20000, confidence=0.9999)
+    else:
+        M, inl = cv2.estimateAffinePartial2D(pa, pb, method=cv2.RANSAC, ransacReprojThreshold=max(1.5, 5.0 / res), maxIters=20000)
+        Hc = _to3(M) if M is not None else None
+    n = int(inl.sum()) if inl is not None else 0
+    need = 40 if model == 'homography' else 15
+    if Hc is None or n < need:
+        log(f'  refine @ {res:.1f} m ({model}): {len(pa)} matches, {n} inliers, kept previous placement')
+        return H, n
+    Hn = np.linalg.inv(T) @ Hc @ A
+    h, w = frame.shape[:2]
+    moved = np.hypot(*(footprint(Hn, w, h, .1) - footprint(H, w, h, .1)).T).max()
+    if moved > margin:
+        log(f'  refine @ {res:.1f} m: jumped {moved:.0f} m, rejected')
+        return H, 0
+    log(f'  refine @ {res:.1f} m ({model}): {n} inliers, moved up to {moved:.0f} m')
+    return Hn, n
 
 
 def cell_shift(Fc, Rc, mc):
     """How far (dx, dy) in chip pixels the frame chip must move to sit on the reference chip.
     Returns (dx, dy, quality, method) or None."""
-    pa, pb = match(prep(Fc), prep(Rc), mask_a=mc, ratio=0.78)
+    pa, pb = match(prep(Fc), prep(Rc), mask_a=mc, ratio=0.78, n=2500)
     if len(pa) >= 10:
         M, inl = cv2.estimateAffinePartial2D(pa, pb, method=cv2.RANSAC, ransacReprojThreshold=2.5, maxIters=5000)
         n = int(inl.sum()) if inl is not None else 0
@@ -187,7 +211,7 @@ def cell_shift(Fc, Rc, mc):
     a, b = edges(Fc), edges(Rc)
     win = cv2.createHanningWindow(a.shape[::-1], cv2.CV_32F)
     (dx, dy), resp = cv2.phaseCorrelate(a * (mc > 0), b, win)
-    if resp > 0.06:
+    if resp > 0.07:
         return dx, dy, resp * 100, 'phase'
     return None
 
@@ -292,9 +316,13 @@ class Fit:
         self.kind = 'tps' if n >= 12 else 'homography'
         if self.kind == 'tps':
             sm = smoothing if smoothing is not None else 0.5 * n
-            self.fwd = RBFInterpolator(self.src, self.dst, kernel='thin_plate_spline', smoothing=sm, degree=3)
-            self.inv = RBFInterpolator(self.dst, self.src, kernel='thin_plate_spline', smoothing=sm, degree=3)
-        else:
+            deg = 3 if n >= 40 else 1
+            try:
+                self.fwd = RBFInterpolator(self.src, self.dst, kernel='thin_plate_spline', smoothing=sm, degree=deg)
+                self.inv = RBFInterpolator(self.dst, self.src, kernel='thin_plate_spline', smoothing=sm, degree=deg)
+            except Exception:
+                self.kind = 'homography'
+        if self.kind != 'tps':
             Hm, _ = cv2.findHomography(self.src, self.dst, 0)
             self.fwd = lambda p, H=Hm: apply(H, p)
             self.inv = lambda p, H=np.linalg.inv(Hm): apply(H, p)
@@ -321,11 +349,12 @@ def align(frame, H0, ref='doq', cell=400, step=250, pad=120, passes=3, log=print
     h, w = frame.shape[:2]
     size = max(np.ptp(footprint(H0, w, h), 0))
     log(f'frame {w}x{h}px, rough footprint ~{size/1000:.1f} km')
-    c1 = coarse(frame, H0, ref, res=2.5, margin=max(600, 0.25 * size), try_rotations=try_rotations, log=log)
-    if not c1:
-        raise RuntimeError('coarse match failed: no orientation matched the reference')
-    c2 = coarse(frame, c1[1], ref, res=1.6, margin=200, try_rotations=False, model='homography', log=log) or c1
-    c2 = coarse(frame, c2[1], ref, res=1.6, margin=120, try_rotations=False, model='homography', log=log) or c2
+    resp, H = place(frame, H0, ref, size, try_rotations=try_rotations, log=log)
+    if resp < 0.02:
+        raise RuntimeError(f'could not place frame (best response {resp:.3f})')
+    H, n1 = refine(frame, H, ref, 2.5, 200, 'similarity', log)
+    H, n2 = refine(frame, H, ref, 1.6, 100, 'homography', log)
+    c2 = (max(n1, n2), H)
     M = HomMap(c2[1])
     fit, cells = None, []
     for p in range(passes):
@@ -345,7 +374,7 @@ def align(frame, H0, ref='doq', cell=400, step=250, pad=120, passes=3, log=print
         if moved < 0.75 and p > 0:
             break
     report = dict(control_points=int(len(fit.src)), kind=fit.kind, cv=fit.cv_error(),
-                  coarse_inliers=int(c2[0]),
+                  place_response=round(float(resp), 3), coarse_inliers=int(c2[0]),
                   cells=[{k: (round(v, 2) if isinstance(v, float) else v) for k, v in c.items()} for c in cells])
     log(f"  fit: {fit.kind} through {len(fit.src)} control points; held-out error {report['cv']}")
     return fit, report
