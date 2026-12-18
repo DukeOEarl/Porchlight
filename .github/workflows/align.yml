@@ -1,0 +1,34 @@
+name: Align historical aerials
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "selftest = prove accuracy on real imagery with a known answer"
+        required: true
+        default: selftest
+        type: choice
+        options: [selftest]
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    if: inputs.mode == 'selftest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GDAL, OpenCV, SciPy
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-gdal python3-opencv python3-scipy python3-numpy
+          python3 -c "import cv2, scipy; print('opencv', cv2.__version__, 'scipy', scipy.__version__)"
+      - name: Align test frames
+        run: python3 scripts/align/selftest.py align-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: align-selftest
+          path: align-test
