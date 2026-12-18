@@ -33,25 +33,30 @@ map.createPane('aerialB').style.zIndex = 210;
 map.createPane('labels').style.zIndex = 420;
 map.getPane('labels').style.pointerEvents = 'none';
 
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
-  maxZoom:20, attribution:'© OpenStreetMap contributors © CARTO'
+// Background where an aerial year has gaps: USGS topo (public domain).
+L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:20, maxNativeZoom:16, attribution:'USGS The National Map'
 }).addTo(map);
 
-/* An ArcGIS ImageServer drawn as 256px Web Mercator tiles via exportImage. */
+/* An ArcGIS ImageServer (exportImage) or MapServer (export) drawn as Web Mercator tiles. */
 const R = 20037508.342789244;
-const KyImage = L.TileLayer.extend({
+const ArcTiles = L.TileLayer.extend({
   getTileUrl(c) {
-    const size = 2 * R / Math.pow(2, c.z), minx = -R + c.x * size, maxy = R - c.y * size;
-    return `${KY}${this.options.svc}/ImageServer/exportImage?bbox=${minx},${maxy - size},${minx + size},${maxy}` +
-      `&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&transparent=true&f=image`;
+    const n = Math.pow(2, c.z);  // tile grid at this zoom (tileSize may be 256 or 512)
+    const size = 2 * R / n, minx = -R + c.x * size, maxy = R - c.y * size, px = this.options.tileSize;
+    return `${this.options.base}?bbox=${minx},${maxy - size},${minx + size},${maxy}` +
+      `&bboxSR=3857&imageSR=3857&size=${px},${px}&format=${this.options.fmt}&transparent=true&f=image`;
   }
 });
+const KyImage = (svc, o) => new ArcTiles('', {base:`${KY}${svc}/ImageServer/exportImage`, fmt:'jpgpng', svc, ...o});
 const tiles = {};
-const aerial = (l, pane) => (tiles[l.id + pane] ||= new KyImage('', {
-  svc:l.svc, pane, maxZoom:20, maxNativeZoom:20, keepBuffer:1,
+const aerial = (l, pane) => (tiles[l.id + pane] ||= KyImage(l.svc, {
+  pane, maxZoom:20, maxNativeZoom:20, keepBuffer:1,
   attribution:'Aerials: KyFromAbove / USDA NAIP, Kentucky Division of Geographic Information'
 }));
-const labels = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {pane:'labels', maxZoom:20}).addTo(map);
+// Road names and route numbers: USGS National Transportation Dataset (public domain), 512px tiles so fewer labels are cut at tile edges.
+const labels = new ArcTiles('', {base:'https://carto.nationalmap.gov/arcgis/rest/services/transportation/MapServer/export', fmt:'png32',
+  pane:'labels', tileSize:512, minZoom:10, maxZoom:20, attribution:'Roads: USGS The National Map'}).addTo(map);
 
 /* ---------- state ---------- */
 const N = LAYERS.length;

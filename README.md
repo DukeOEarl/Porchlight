@@ -49,5 +49,5 @@ HistoricAerials.com has Warren County photos going back further, but its FAQ say
 ## Data and credits
 
 - Aerial imagery: KyFromAbove and USDA NAIP via the Kentucky Division of Geographic Information (`kyraster.ky.gov`), public domain.
-- Street names and basemap: © OpenStreetMap contributors © CARTO.
+- Background map and road names: USGS The National Map (public domain).
 - Map library: Leaflet.
