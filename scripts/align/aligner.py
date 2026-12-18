@@ -49,7 +49,7 @@ _sift = None
 def sift():
     global _sift
     if _sift is None:
-        _sift = cv2.SIFT_create(nfeatures=6000, contrastThreshold=0.02)
+        _sift = cv2.SIFT_create(nfeatures=12000, contrastThreshold=0.015)
     return _sift
 
 
@@ -98,8 +98,37 @@ def valid_mask(frame):
     return m
 
 
-def coarse(frame, H0, ref, res, margin, try_rotations=True, log=print):
-    """Refine frame->world homography H0 by matching the whole frame to the reference."""
+def _to3(M):
+    return np.vstack([M, [0, 0, 1]]).astype(float)
+
+
+def edge_search(F, Fm, R, log=print):
+    """Backup coarse match: try small rotations/scales of the frame image and find the
+    best shift by phase correlation of edge images. Returns 3x3 (F px -> R px) or None."""
+    h, w = R.shape
+    a = edges(F) * (Fm > 0)
+    b = edges(R)
+    win = cv2.createHanningWindow((w, h), cv2.CV_32F)
+    best = None
+    for ang in np.arange(-8, 8.01, 2.0):
+        for sc in (0.94, 0.97, 1.0, 1.03, 1.06):
+            S = cv2.getRotationMatrix2D((w / 2, h / 2), ang, sc)
+            aw = cv2.warpAffine(a, S, (w, h))
+            (dx, dy), resp = cv2.phaseCorrelate(aw, b, win)
+            if best is None or resp > best[0]:
+                best = (resp, ang, sc, dx, dy, S)
+    resp, ang, sc, dx, dy, S = best
+    log(f'  edge search: rotation {ang:+.0f} deg, scale {sc:.2f}, shift ({dx:+.0f},{dy:+.0f}) px, response {resp:.3f}')
+    if resp < 0.03:
+        return None
+    S = _to3(S)
+    S[0, 2] += dx; S[1, 2] += dy
+    return S
+
+
+def coarse(frame, H0, ref, res, margin, try_rotations=True, model='similarity', log=print):
+    """Refine frame->world mapping H0 by matching the whole frame to the reference.
+    Returns (inliers, H) or None."""
     h, w = frame.shape[:2]
     best = None
     for k in (range(4) if try_rotations else [0]):
@@ -110,17 +139,34 @@ def coarse(frame, H0, ref, res, margin, try_rotations=True, log=print):
         A = T @ Hk
         F = cv2.warpPerspective(frame, A, (R.shape[1], R.shape[0]), flags=cv2.INTER_AREA)
         Fm = cv2.warpPerspective(valid_mask(frame), A, (R.shape[1], R.shape[0]), flags=cv2.INTER_NEAREST)
-        pa, pb = match(prep(F), prep(R), mask_a=Fm)
-        if len(pa) < 12:
-            log(f'  coarse rot {k*90:3d}: {len(pa)} matches')
-            continue
-        Hc, inl = cv2.findHomography(pa, pb, cv2.USAC_MAGSAC, 4.0, maxIters=20000, confidence=0.9999)
-        n = int(inl.sum()) if inl is not None else 0
-        log(f'  coarse rot {k*90:3d}: {len(pa)} matches, {n} inliers')
-        if Hc is not None and n >= 15 and (best is None or n > best[0]):
+        pa, pb = match(prep(F), prep(R), mask_a=Fm, ratio=0.85)
+        Hc, n = None, 0
+        if len(pa) >= 8:
+            if model == 'homography' and len(pa) >= 40:
+                Hc, inl = cv2.findHomography(pa, pb, cv2.USAC_MAGSAC, 3.0 * 2.5 / res, maxIters=20000, confidence=0.9999)
+            else:
+                M, inl = cv2.estimateAffinePartial2D(pa, pb, method=cv2.RANSAC, ransacReprojThreshold=max(2.0, 6.0 / res),
+                                                     maxIters=20000, confidence=0.999)
+                Hc = _to3(M) if M is not None else None
+            n = int(inl.sum()) if inl is not None else 0
+        log(f'  coarse rot {k*90:3d} @ {res:.1f} m: {len(pa)} matches, {n} inliers')
+        if Hc is not None and n >= 10 and (best is None or n > best[0]):
             best = (n, np.linalg.inv(T) @ Hc @ A)
-        if best and best[0] > 150 and k == 0:
-            break  # metadata orientation was right; no need to try others
+        if best and best[0] > 60 and k == 0:
+            break  # the published orientation was right; no need to try others
+    if best is None and not try_rotations:
+        return None
+    if best is None:
+        # backup: edge-based search around the published corners (orientation as published)
+        box = bbox(footprint(H0, w, h), margin)
+        R, geo = chip(ref, *box, res)
+        T = world_to_px(geo)
+        A = T @ H0
+        F = cv2.warpPerspective(frame, A, (R.shape[1], R.shape[0]), flags=cv2.INTER_AREA)
+        Fm = cv2.warpPerspective(valid_mask(frame), A, (R.shape[1], R.shape[0]), flags=cv2.INTER_NEAREST)
+        S = edge_search(F, Fm, R, log)
+        if S is not None:
+            best = (0, np.linalg.inv(T) @ S @ A)
     return best
 
 
@@ -275,10 +321,11 @@ def align(frame, H0, ref='doq', cell=400, step=250, pad=120, passes=3, log=print
     h, w = frame.shape[:2]
     size = max(np.ptp(footprint(H0, w, h), 0))
     log(f'frame {w}x{h}px, rough footprint ~{size/1000:.1f} km')
-    c1 = coarse(frame, H0, ref, res=max(4.0, size / 1500), margin=max(800, 0.35 * size), try_rotations=try_rotations, log=log)
+    c1 = coarse(frame, H0, ref, res=2.5, margin=max(600, 0.25 * size), try_rotations=try_rotations, log=log)
     if not c1:
         raise RuntimeError('coarse match failed: no orientation matched the reference')
-    c2 = coarse(frame, c1[1], ref, res=max(1.5, size / 3500), margin=250, try_rotations=False, log=log) or c1
+    c2 = coarse(frame, c1[1], ref, res=1.6, margin=200, try_rotations=False, model='homography', log=log) or c1
+    c2 = coarse(frame, c2[1], ref, res=1.6, margin=120, try_rotations=False, model='homography', log=log) or c2
     M = HomMap(c2[1])
     fit, cells = None, []
     for p in range(passes):
