@@ -19,7 +19,10 @@ API = 'https://m2m.cr.usgs.gov/api/api/json/stable/'
 WEST, SOUTH, EAST, NORTH = -86.74, 36.78, -86.13, 37.18
 # Aerial Photo Single Frames (1937-2014), National High Altitude Photography (1980-89),
 # National Aerial Photography Program (1987-2007)
-DATASETS = ['aerial_combin', 'nhap_bw', 'nhap_cir', 'napp']
+DATASETS = ['aerial_combin', 'napp']
+# EE_BBOX="west,south,east,north" narrows the search (e.g. one town for a test run)
+if os.environ.get('EE_BBOX'):
+    WEST, SOUTH, EAST, NORTH = map(float, os.environ['EE_BBOX'].split(','))
 
 
 class EE:
