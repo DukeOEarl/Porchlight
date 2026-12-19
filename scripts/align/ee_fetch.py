@@ -8,6 +8,7 @@ In GitHub these are repository secrets.
 
   python3 ee_fetch.py search <year> [datasets...]      list frames for a year
   python3 ee_fetch.py download <year> <out dir> [datasets...]
+  python3 ee_fetch.py browse <year> <out dir> [datasets...]   public previews only (no download access needed)
 
 Each downloaded frame gets <out>/<entityId>.json with its published footprint
 (corner coordinates), date and source, which the aligner uses as its starting guess.
@@ -82,8 +83,33 @@ def frame_info(s, dataset):
     if ring and ring[0] == ring[-1]:
         ring = ring[:-1]
     date = (s.get('temporalCoverage') or {}).get('startDate') or s.get('acquisitionDate') or ''
+    browse = [b.get('browsePath') for b in (s.get('browse') or []) if b.get('browsePath')]
     return dict(entityId=s['entityId'], displayId=s.get('displayId'), dataset=dataset,
-                date=str(date)[:10], corners_lonlat=ring[:4])
+                date=str(date)[:10], corners_lonlat=ring[:4], browse=browse[0] if browse else None)
+
+
+def fetch_previews(frames, out):
+    """Public preview JPEGs (no download permission needed; ~800 px per frame)."""
+    os.makedirs(out, exist_ok=True)
+    got = 0
+    for f in frames:
+        u = f.get('browse')
+        if not u or len(f.get('corners_lonlat') or []) < 4:
+            continue
+        dest = os.path.join(out, f['entityId'] + '.jpg')
+        if not os.path.exists(dest):
+            try:
+                with urllib.request.urlopen(u, timeout=120) as r:
+                    data = r.read()
+                if data[:2] != b'\xff\xd8':
+                    raise ValueError('not a JPEG')
+                open(dest, 'wb').write(data)
+            except Exception as e:
+                print(f"  {f['entityId']}: preview failed: {e}", flush=True)
+                continue
+        json.dump(dict(f, preview=True), open(os.path.join(out, f['entityId'] + '.json'), 'w'))
+        got += 1
+    print(f'{got} preview images saved', flush=True)
 
 
 def download(ee, frames, out):
@@ -149,7 +175,7 @@ def main():
         sys.exit(__doc__)
     cmd, year = sys.argv[1], int(sys.argv[2])
     rest = sys.argv[3:]
-    out = rest.pop(0) if cmd == 'download' else None
+    out = rest.pop(0) if cmd in ('download', 'browse') else None
     datasets = rest or DATASETS
     ee = EE()
     frames = []
@@ -163,7 +189,9 @@ def main():
         frames += got
     if cmd == 'search':
         for f in frames:
-            print(f"  {f['dataset']:14s} {f['date']} {f['displayId']}")
+            print(f"  {f['dataset']:14s} {f['date']} {f['displayId']}  preview: {'yes' if f.get('browse') else 'no'}")
+    elif cmd == 'browse':
+        fetch_previews(frames, out)
     else:
         download(ee, frames, out)
 

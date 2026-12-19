@@ -71,10 +71,14 @@ def one(args):
         meta = json.load(open(meta_path))
         frame = load_frame(path)
         h, w = frame.shape
+        preview = bool(meta.get('preview'))
+        if preview:
+            aligner.BORDER = (0.13, 0.04, 0.13, 0.10)
         C = corners_ul_ur_lr_ll(to_utm(meta['corners_lonlat']))
-        H0 = aligner.corners_to_H(C, w, h)
-        fit, rep = aligner.align(frame, H0, ref='doq', log=log)
-        img, geo = aligner.render(frame, fit, res=1.0, inset=0.04)
+        H0 = aligner.corners_to_H(C, w, h, box=aligner.inner_box(w, h))
+        opts = dict(cell=900, step=450, pad=200, grid_res=4.0) if preview else {}
+        fit, rep = aligner.align(frame, H0, ref='doq', log=log, **opts)
+        img, geo = aligner.render(frame, fit, res=4.0 if preview else 1.0, inset=0.04)
         aligner.write_geotiff(os.path.join(out_dir, eid + '.tif'), img, geo)
         rep.update(entityId=eid, date=meta.get('date'), dataset=meta.get('dataset'), ok=True, log=lines)
         rep.pop('cells', None)
@@ -94,6 +98,7 @@ def run(*cmd):
 def main():
     year, src, out = int(sys.argv[1]), sys.argv[2], sys.argv[3]
     max_err = float(sys.argv[sys.argv.index('--max-error') + 1]) if '--max-error' in sys.argv else 20.0
+    maxzoom = int(sys.argv[sys.argv.index('--maxzoom') + 1]) if '--maxzoom' in sys.argv else 16
     fdir = os.path.join(out, 'frames')
     os.makedirs(fdir, exist_ok=True)
     jobs = []
@@ -119,13 +124,13 @@ def main():
     tiles = os.path.join(out, 'tiles', f'air{year}')
     shutil.rmtree(tiles, ignore_errors=True)
     tiler = shutil.which('gdal2tiles.py') or shutil.which('gdal2tiles') or 'gdal2tiles.py'
-    run(tiler, '--xyz', '-q', '-z', '10-16', '-r', 'bilinear', '-w', 'none', f'--processes={os.cpu_count() or 2}',
+    run(tiler, '--xyz', '-q', '-z', f'10-{maxzoom}', '-r', 'bilinear', '-w', 'none', f'--processes={os.cpu_count() or 2}',
         '--tiledriver=WEBP', '--webp-quality=70', '--exclude', merc, tiles)
     errs = [r['cv']['rms'] for r in good if r.get('cv')]
     meta = dict(id=f'air{year}', label=str(year), kind='photo', year=year, frames=len(good), frames_total=len(reps),
                 sub=f'Aerial photos, {year} (USGS EarthExplorer), aligned by Porchlight',
                 accuracy_m=dict(median=round(float(np.median(errs)), 1), worst=round(float(max(errs)), 1)) if errs else None,
-                maxzoom=16)
+                maxzoom=maxzoom)
     json.dump(meta, open(os.path.join(tiles, 'meta.json'), 'w'), indent=1)
     print(json.dumps(meta, indent=1))
 

@@ -89,12 +89,23 @@ def bbox(pts, margin):
     return x0, y0, x1, y1
 
 
+# Film border to ignore, as fractions of width/height: (left, top, right, bottom).
+# Full scans: ~3% all round. EarthExplorer previews add black side bars and a USGS banner.
+BORDER = (0.03, 0.03, 0.03, 0.03)
+
+
 def valid_mask(frame):
-    """Exclude the film border, fiducial marks and data strip: keep the inner 94%."""
+    """Exclude the film border, fiducial marks and data strip."""
     h, w = frame.shape[:2]
+    l, t, r, b = BORDER
     m = np.zeros((h, w), np.uint8)
-    m[int(h * .03):int(h * .97), int(w * .03):int(w * .97)] = 255
+    m[int(h * t):int(h * (1 - b)), int(w * l):int(w * (1 - r))] = 255
     return m
+
+
+def inner_box(w, h):
+    l, t, r, b = BORDER
+    return w * l, h * t, w * (1 - r), h * (1 - b)
 
 
 def _to3(M):
@@ -380,9 +391,11 @@ def align(frame, H0, ref='doq', cell=400, step=250, pad=120, passes=3, log=print
     return fit, report
 
 
-def corners_to_H(corners_world, w, h):
-    """Rough frame->world homography from 4 world corners (UL, UR, LR, LL)."""
-    src = np.float32([(0, 0), (w, 0), (w, h), (0, h)])
+def corners_to_H(corners_world, w, h, box=None):
+    """Rough frame->world homography from 4 world corners (UL, UR, LR, LL) of the photo area
+    (box = x0, y0, x1, y1 in frame pixels; default the whole frame)."""
+    x0, y0, x1, y1 = box or (0, 0, w, h)
+    src = np.float32([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
     return cv2.getPerspectiveTransform(src, np.float32(corners_world)).astype(float)
 
 
@@ -408,7 +421,8 @@ def render(frame, fit, res=1.0, inset=0.03):
             mx = cv2.resize(S[..., 0], (bw, bh), interpolation=cv2.INTER_LINEAR)
             my = cv2.resize(S[..., 1], (bw, bh), interpolation=cv2.INTER_LINEAR)
             out[by:by + bh, bx:bx + bw, 0] = cv2.remap(frame, mx, my, cv2.INTER_LINEAR, borderValue=0)
-            inside = (mx > inset * w) & (mx < (1 - inset) * w) & (my > inset * h) & (my < (1 - inset) * h)
+            l, t, r, b = (max(inset, v) for v in BORDER)
+            inside = (mx > l * w) & (mx < (1 - r) * w) & (my > t * h) & (my < (1 - b) * h)
             out[by:by + bh, bx:bx + bw, 1] = inside.astype(np.uint8) * 255
     return out, (x0, y1, res)
 

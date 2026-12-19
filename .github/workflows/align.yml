@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "selftest = prove accuracy; search = list EarthExplorer frames for a year; year = download, align and tile a year"
+        description: "selftest = prove accuracy; search = list frames; year = download, align, tile; preview = same from public previews (no download access needed)"
         required: true
         default: search
         type: choice
-        options: [selftest, search, year]
+        options: [selftest, search, year, preview]
       year:
         description: "Year of the aerial photos (for search / year)"
         required: false
@@ -68,6 +68,18 @@ jobs:
         run: |
           python3 scripts/align/ee_fetch.py download "${{ inputs.year }}" frames ${{ inputs.datasets }}
           python3 scripts/align/build_year.py "${{ inputs.year }}" frames out
+          du -sh out/tiles/* || true
+
+      - name: Align and tile from previews
+        if: inputs.mode == 'preview'
+        env:
+          EE_USERNAME: ${{ secrets.EE_USERNAME }}
+          EE_TOKEN: ${{ secrets.EE_TOKEN }}
+          EE_BBOX: ${{ inputs.bbox }}
+        run: |
+          python3 scripts/align/ee_fetch.py browse "${{ inputs.year }}" frames ${{ inputs.datasets }}
+          python3 scripts/align/build_year.py "${{ inputs.year }}" frames out --max-error 40 --maxzoom 15
+          mkdir -p out/check && for f in out/frames/*.json; do python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print(r['entityId'], 'OK' if r.get('ok') else 'FAILED', (r.get('cv') or {}).get('rms'), r.get('error',''))" "$f"; done
           du -sh out/tiles/* || true
 
       - uses: actions/upload-artifact@v4
