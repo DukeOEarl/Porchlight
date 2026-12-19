@@ -1,12 +1,12 @@
 # Porchlight
 
-An open map of family stories, photos and memories, pinned to the places where they happened. It covers **Kentucky**, starting with **Warren County**: modern aerial years and story sharing work statewide; the historical maps cover Warren County so far.
+An open map of family stories, photos and memories, pinned to the places where they happened. It covers **all of Kentucky** from 1900 to today.
 
 Slide through real aerial photos of the county from the 1990s to today, compare any two years side by side, and read the stories neighbors have shared about each place.
 
 ## What's here (v0.1)
 
-- **Historical maps** from the USGS Historical Topographic Map Collection: 1920s (1:62,500), 1950s and 1960s (1:24,000), built into tiles at deploy time by `scripts/build_history.py` and cached.
+- **Historical maps, statewide:** 1900, 1920, 1940, 1955, 1970 and 1985, each showing the newest USGS topographic map in print by that year. They load live from Esri's public image service of the USGS Historical Topographic Map Collection (public-domain maps). `scripts/build_history.py` can instead build self-hosted tiles for an area (used for the Warren County pilot); statewide self-hosting needs ~20–30 GB of storage, e.g. Cloudflare R2.
 - **Live map** on Kentucky's public-domain aerial imagery, loaded straight from the state's image services:
   - 1990s USGS black-and-white photos (exact year varies by area)
   - USDA NAIP: 2004, 2008, 2016

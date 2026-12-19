@@ -18,6 +18,19 @@ let LAYERS = [
   {id:'2020',  label:'2019–22', sub:'KyFromAbove Phase 2', svc:'Ky_KYAPED_Phase2_6IN_WGS84WM', from:2018, to:2021},
   {id:'2024',  label:'2022–24', sub:'KyFromAbove Phase 3, 3-inch', svc:'Ky_KYAPED_Phase3_3IN_WGS84WM', from:2022, to:9999}
 ];
+/* Historical USGS topographic maps, statewide, from Esri's public image service of the USGS
+   Historical Topographic Map Collection. Each stop shows the newest map in print by that year;
+   where an area wasn't resurveyed, its older map carries forward. */
+const TOPO = 'https://historical1.arcgis.com/arcgis/rest/services/USA_Historical_Topo_Maps/ImageServer/exportImage';
+const MAP_YEARS = [1900, 1920, 1940, 1955, 1970, 1985];
+const mapRule = y => '&mosaicRule=' + encodeURIComponent(JSON.stringify({
+  mosaicMethod:'esriMosaicAttribute', sortField:'DateCurrent', sortValue:y, ascending:true, where:`DateCurrent <= ${y}`}));
+LAYERS = [...MAP_YEARS.map((y, i) => ({
+  id:'map' + y, kind:'map', label:String(y), topo:y,
+  sub:`USGS topographic maps in print by ${y} (drawn maps, newest edition shown)`,
+  from:i ? MAP_YEARS[i - 1] + 1 : 0, to:y + (MAP_YEARS[i + 1] ? Math.floor((MAP_YEARS[i + 1] - y) / 2) : 4)
+})), ...LAYERS];
+LAYERS.find(l => l.id === '1990s').from = 1990;
 const layerFor = year => LAYERS.find(l => year <= l.to) || LAYERS[LAYERS.length - 1];
 const word = l => l.kind === 'map' ? 'Map' : 'Aerial';
 
@@ -46,13 +59,16 @@ const ArcTiles = L.TileLayer.extend({
     const n = Math.pow(2, c.z) * 256 / this.options.tileSize;  // tiles across the world at this zoom
     const size = 2 * R / n, minx = -R + c.x * size, maxy = R - c.y * size, px = this.options.tileSize;
     return `${this.options.base}?bbox=${minx},${maxy - size},${minx + size},${maxy}` +
-      `&bboxSR=3857&imageSR=3857&size=${px},${px}&format=${this.options.fmt}&transparent=true&f=image`;
+      `&bboxSR=3857&imageSR=3857&size=${px},${px}&format=${this.options.fmt}&transparent=true&f=image${this.options.extra || ''}`;
   }
 });
 const KyImage = (svc, o) => new ArcTiles('', {base:`${KY}${svc}/ImageServer/exportImage`, fmt:'jpgpng', svc, ...o});
 const tiles = {};
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-const aerial = (l, pane) => (tiles[l.id + pane] ||= l.url
+const aerial = (l, pane) => (tiles[l.id + pane] ||= l.topo
+  ? new ArcTiles('', {base:TOPO, fmt:'jpgpng', extra:mapRule(l.topo), lid:l.id, pane, maxZoom:20, maxNativeZoom:17, minNativeZoom:9,
+      keepBuffer:1, errorTileUrl:BLANK, attribution:'Historical maps: USGS Historical Topographic Map Collection, Esri'})
+  : l.url
   ? L.tileLayer(l.url, {lid:l.id, pane, maxZoom:20, maxNativeZoom:l.maxzoom, minNativeZoom:10, keepBuffer:1, errorTileUrl:BLANK,
       attribution:'Historical maps: USGS Historical Topographic Map Collection'})
   : KyImage(l.svc, {lid:l.id,
@@ -285,17 +301,6 @@ Promise.all([load('data/places.json'), load('data/stories.json')]).then(([places
   renderList(); drawMarkers();
 });
 
-/* Historical map eras are built at deploy time (scripts/build_history.py) into tiles/eras.json.
-   Whatever exists is added in front of the aerial photos; without it the slider starts at the 1990s. */
-const ERA_RANGE = {'1920s':[0, 1945], '1950s':[1946, 1958], '1960s':[1959, 1975]};
-fetch('tiles/eras.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : []).catch(() => []).then(eras => {
-  const old = (Array.isArray(eras) ? eras : []).filter(e => e && ERA_RANGE[e.id]).map(e => ({
-    id:e.id, kind:'map', label:String(e.label || e.id), sub:String(e.sub || 'USGS topographic map') + ' · Warren County only so far',
-    url:`tiles/${e.id}/{z}/{x}/{y}.webp`, maxzoom:Math.min(18, +e.maxzoom || 15),
-    from:ERA_RANGE[e.id][0], to:ERA_RANGE[e.id][1]
-  }));
-  LAYERS = [...old, ...LAYERS];
-  pos = LAYERS.length - 1; left = LAYERS[0]; right = LAYERS[LAYERS.length - 1];
-  buildYears(); show();
-});
+pos = LAYERS.length - 1; left = LAYERS[0]; right = LAYERS[LAYERS.length - 1];
+buildYears(); show();
 })();
