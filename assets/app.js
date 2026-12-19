@@ -13,16 +13,16 @@ let LAYERS = [
   {id:'1990s', label:'1990s', sub:'USGS black-and-white photos (exact year varies by area)', svc:'Ky_DOQ_BW_PHASE1_1M', from:1976, to:1999},
   {id:'2004',  label:'2004',  sub:'USDA NAIP, 1-meter', svc:'Ky_NAIP_2004_1M', from:2000, to:2005},
   {id:'2008',  label:'2008',  sub:'USDA NAIP, 1-meter', svc:'Ky_NAIP_2008_1M', from:2006, to:2009},
-  {id:'2012',  label:'2012–14', sub:'KyFromAbove Phase 1', svc:'Ky_KYAPED_Imagery_WGS84WM', from:2010, to:2014},
+  {id:'2012',  label:'2012–14', tick:'’12–14', sub:'KyFromAbove Phase 1', svc:'Ky_KYAPED_Imagery_WGS84WM', from:2010, to:2014},
   {id:'2016',  label:'2016',  sub:'USDA NAIP', svc:'Ky_NAIP_2016_2FT', from:2015, to:2017},
-  {id:'2020',  label:'2019–22', sub:'KyFromAbove Phase 2', svc:'Ky_KYAPED_Phase2_6IN_WGS84WM', from:2018, to:2021},
-  {id:'2024',  label:'2022–24', sub:'KyFromAbove Phase 3, 3-inch', svc:'Ky_KYAPED_Phase3_3IN_WGS84WM', from:2022, to:9999}
+  {id:'2020',  label:'2019–22', tick:'’19–22', sub:'KyFromAbove Phase 2', svc:'Ky_KYAPED_Phase2_6IN_WGS84WM', from:2018, to:2021},
+  {id:'2024',  label:'2022–24', tick:'’22–24', sub:'KyFromAbove Phase 3, 3-inch', svc:'Ky_KYAPED_Phase3_3IN_WGS84WM', from:2022, to:9999}
 ];
 /* Historical USGS topographic maps, statewide, from Esri's public image service of the USGS
    Historical Topographic Map Collection. Each stop shows the newest map in print by that year;
    where an area wasn't resurveyed, its older map carries forward. */
 const TOPO = 'https://historical1.arcgis.com/arcgis/rest/services/USA_Historical_Topo_Maps/ImageServer/exportImage';
-const MAP_YEARS = [1900, 1920, 1940, 1955, 1970, 1985];
+const MAP_YEARS = [1900, 1925, 1940, 1955, 1970, 1985];
 const mapRule = y => '&mosaicRule=' + encodeURIComponent(JSON.stringify({
   mosaicMethod:'esriMosaicAttribute', sortField:'DateCurrent', sortValue:y, ascending:true, where:`DateCurrent <= ${y}`}));
 LAYERS = [...MAP_YEARS.map((y, i) => ({
@@ -133,7 +133,7 @@ function show() {
 
 function buildYears() {
   N = LAYERS.length;
-  $('ticks').innerHTML = LAYERS.map((l, k) => `<button type="button" data-k="${k}" style="left:${k / (N - 1) * 100}%">${esc(l.label)}</button>`).join('');
+  $('ticks').innerHTML = LAYERS.map((l, k) => `<button type="button" data-k="${k}" style="left:${k / (N - 1) * 100}%" aria-label="${esc(l.label)}">${esc(l.tick || l.label)}</button>`).join('');
   const opts = LAYERS.map(l => `<option value="${l.id}">${esc(l.label)}</option>`).join('');
   $('selA').innerHTML = opts; $('selB').innerHTML = opts;
 }
