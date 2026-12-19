@@ -147,12 +147,17 @@ def _warp_setup(frame, H, ref, res, margin):
     return R, T, A, F, Fm
 
 
+# Published footprints can be rough (EarthExplorer often gives a generic square), so search
+# a wide range of sizes: 0.75x to 1.35x.
+SCALES = (0.75, 0.8, 0.86, 0.92, 0.97, 1.0, 1.03, 1.08, 1.15, 1.23, 1.35)
+
+
 def place(frame, H0, ref, size, try_rotations=True, log=print):
     """Step 2a: find where the frame sits using road and field outlines, which survive
     decades better than buildings or trees. Tries each 90-degree orientation, small
-    rotations (+-10 deg) and scale changes (+-8%), and finds the shift by phase correlation."""
+    rotations (+-14 deg) and scale changes (0.75-1.35x), and finds the shift by phase correlation."""
     h, w = frame.shape[:2]
-    res, margin = 5.0, max(700, 0.3 * size)
+    res, margin = 6.0, max(1200, 0.4 * size)
     found = {}
     for k in (range(4) if try_rotations else [0]):
         Hk = H0 @ rot90(k, w, h)
@@ -162,8 +167,8 @@ def place(frame, H0, ref, size, try_rotations=True, log=print):
         H_, W_ = R.shape
         win = cv2.createHanningWindow((W_, H_), cv2.CV_32F)
         best = None
-        for ang in np.arange(-10, 10.01, 2.0):
-            for sc in (0.92, 0.96, 1.0, 1.04, 1.08):
+        for ang in np.arange(-14, 14.01, 2.0):
+            for sc in SCALES:
                 S = cv2.getRotationMatrix2D((W_ / 2, H_ / 2), ang, sc)
                 (dx, dy), resp = cv2.phaseCorrelate(cv2.warpAffine(a, S, (W_, H_)), b, win)
                 if best is None or resp > best[0]:
