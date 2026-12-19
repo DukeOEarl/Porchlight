@@ -9,8 +9,8 @@ const repo = process.env.GITHUB_REPOSITORY;
 const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
-// Warren County with a generous margin; stories outside are skipped.
-const BOUNDS = { s: 36.55, n: 37.40, w: -86.95, e: -85.90 };
+// Kentucky with a margin; stories outside are skipped.
+const BOUNDS = { s: 36.3, n: 39.3, w: -89.8, e: -81.7 };
 const FIELDS = { 'Year': 'year', 'Place name': 'place', 'Latitude': 'lat', 'Longitude': 'lng', 'Kind': 'kind', 'The story': 'text', 'Photos': 'photos', 'Your name or initials': 'name' };
 const PHOTO = /https:\/\/(?:github\.com\/user-attachments\/assets\/|user-images\.githubusercontent\.com\/|private-user-images\.githubusercontent\.com\/)[^\s)"'<>]+/g;
 
@@ -43,7 +43,7 @@ const stories = [];
 for (const i of await issues()) {
   const f = parse(i.body);
   const lat = parseFloat(f.lat), lng = parseFloat(f.lng), year = parseInt(f.year, 10);
-  if (!(lat >= BOUNDS.s && lat <= BOUNDS.n && lng >= BOUNDS.w && lng <= BOUNDS.e)) { console.warn(`#${i.number}: location missing or outside the county, skipped`); continue; }
+  if (!(lat >= BOUNDS.s && lat <= BOUNDS.n && lng >= BOUNDS.w && lng <= BOUNDS.e)) { console.warn(`#${i.number}: location missing or outside Kentucky, skipped`); continue; }
   const photos = [...new Set(((f.photos || '') + '\n' + (f.text || '')).match(PHOTO) || [])].slice(0, 8);
   const text = (f.text || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/<img[^>]*>/gi, '').trim();
   stories.push({

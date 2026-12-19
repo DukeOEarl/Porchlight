@@ -1,6 +1,6 @@
 # Porchlight
 
-An open map of family stories, photos and memories, pinned to the places where they happened. It starts in **Warren County, Kentucky**.
+An open map of family stories, photos and memories, pinned to the places where they happened. It covers **Kentucky**, starting with **Warren County**: modern aerial years and story sharing work statewide; the historical maps cover Warren County so far.
 
 Slide through real aerial photos of the county from the 1990s to today, compare any two years side by side, and read the stories neighbors have shared about each place.
 

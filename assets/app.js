@@ -26,8 +26,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 
 /* ---------- map ---------- */
 const map = L.map('map', {
-  center:[36.985,-86.44], zoom:13, minZoom:10, maxZoom:20, zoomControl:true,
-  maxBounds:[[36.55,-86.95],[37.40,-85.90]], maxBoundsViscosity:.8
+  center:[36.985,-86.44], zoom:13, minZoom:7, maxZoom:20, zoomControl:true,
+  maxBounds:[[36.2,-90.0],[39.4,-81.5]], maxBoundsViscosity:.8
 });
 map.createPane('aerialA').style.zIndex = 200;
 map.createPane('aerialB').style.zIndex = 210;
@@ -290,7 +290,7 @@ Promise.all([load('data/places.json'), load('data/stories.json')]).then(([places
 const ERA_RANGE = {'1920s':[0, 1945], '1950s':[1946, 1958], '1960s':[1959, 1975]};
 fetch('tiles/eras.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : []).catch(() => []).then(eras => {
   const old = (Array.isArray(eras) ? eras : []).filter(e => e && ERA_RANGE[e.id]).map(e => ({
-    id:e.id, kind:'map', label:String(e.label || e.id), sub:String(e.sub || 'USGS topographic map'),
+    id:e.id, kind:'map', label:String(e.label || e.id), sub:String(e.sub || 'USGS topographic map') + ' · Warren County only so far',
     url:`tiles/${e.id}/{z}/{x}/{y}.webp`, maxzoom:Math.min(18, +e.maxzoom || 15),
     from:ERA_RANGE[e.id][0], to:ERA_RANGE[e.id][1]
   }));
