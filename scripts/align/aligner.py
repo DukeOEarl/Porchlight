@@ -355,7 +355,7 @@ class Fit:
         return dict(rms=float(np.sqrt((err ** 2).mean())), p50=float(np.median(err)), p90=float(np.percentile(err, 90)))
 
 
-def align(frame, H0, ref='doq', cell=400, step=250, pad=120, passes=3, log=print, try_rotations=True):
+def align(frame, H0, ref='doq', cell=400, step=250, pad=120, passes=3, grid_res=1.0, log=print, try_rotations=True):
     """Full alignment of one frame (uint8 grayscale). Returns (Fit, report)."""
     h, w = frame.shape[:2]
     size = max(np.ptp(footprint(H0, w, h), 0))
@@ -369,7 +369,7 @@ def align(frame, H0, ref='doq', cell=400, step=250, pad=120, passes=3, log=print
     M = HomMap(c2[1])
     fit, cells = None, []
     for p in range(passes):
-        src, dst, cells_p = grid_refine(frame, M, ref, res=1.0, cell=cell, step=step, pad=pad if p == 0 else pad / 2, log=log)
+        src, dst, cells_p = grid_refine(frame, M, ref, res=grid_res, cell=cell, step=step, pad=pad if p == 0 else pad / 2, log=log)
         if len(src) < 6:
             if fit is None:
                 log('  grid refinement too sparse; using the coarse fit only')
