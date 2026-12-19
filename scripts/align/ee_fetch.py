@@ -12,7 +12,7 @@ In GitHub these are repository secrets.
 Each downloaded frame gets <out>/<entityId>.json with its published footprint
 (corner coordinates), date and source, which the aligner uses as its starting guess.
 """
-import json, os, sys, time, urllib.request, zipfile, io
+import json, os, sys, time, urllib.error, urllib.request, zipfile, io
 
 API = 'https://m2m.cr.usgs.gov/api/api/json/stable/'
 # Warren County, KY with a margin (lon/lat)
@@ -45,6 +45,13 @@ class EE:
                 if out.get('errorCode'):
                     raise RuntimeError(f"{endpoint}: {out['errorCode']}: {out.get('errorMessage')}")
                 return out['data']
+            except urllib.error.HTTPError as e:
+                body = e.read()[:400].decode('utf-8', 'replace')
+                if e.code in (401, 403):  # permission problems won't fix themselves by retrying
+                    raise RuntimeError(f'{endpoint}: HTTP {e.code}: {body}') from None
+                if i == tries - 1:
+                    raise RuntimeError(f'{endpoint}: HTTP {e.code}: {body}') from None
+                print(f'  {endpoint} retry {i+1}: HTTP {e.code}: {body}', flush=True)
             except Exception as e:
                 if i == tries - 1:
                     raise
