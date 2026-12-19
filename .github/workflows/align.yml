@@ -79,7 +79,7 @@ jobs:
         run: |
           python3 scripts/align/ee_fetch.py browse "${{ inputs.year }}" frames ${{ inputs.datasets }}
           python3 scripts/align/build_year.py "${{ inputs.year }}" frames out --max-error 40 --maxzoom 15
-          mkdir -p out/check && for f in out/frames/*.json; do python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print(r['entityId'], 'OK' if r.get('ok') else 'FAILED', (r.get('cv') or {}).get('rms'), r.get('error',''))" "$f"; done
+          mkdir -p out/check && for f in out/frames/*.json; do python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print(r['entityId'], 'OK' if r.get('ok') else 'FAILED', (r.get('cv') or {}).get('rms'), r.get('error','')); print('    ' + '\n    '.join(r.get('log', [])[:12]))" "$f"; done
           du -sh out/tiles/* || true
 
       - uses: actions/upload-artifact@v4

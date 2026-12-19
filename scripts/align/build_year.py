@@ -76,6 +76,8 @@ def one(args):
             aligner.BORDER = (0.13, 0.04, 0.13, 0.10)
         C = corners_ul_ur_lr_ll(to_utm(meta['corners_lonlat']))
         H0 = aligner.corners_to_H(C, w, h, box=aligner.inner_box(w, h))
+        side = [float(np.hypot(*(C[(i + 1) % 4] - C[i]))) for i in range(4)]
+        log(f"published footprint: center {np.round(C.mean(0)).tolist()} m, sides {[round(x) for x in side]} m, frame {w}x{h}px, corners {meta['corners_lonlat']}")
         opts = dict(cell=900, step=450, pad=200, grid_res=4.0) if preview else {}
         fit, rep = aligner.align(frame, H0, ref='doq', log=log, **opts)
         img, geo = aligner.render(frame, fit, res=4.0 if preview else 1.0, inset=0.04)
