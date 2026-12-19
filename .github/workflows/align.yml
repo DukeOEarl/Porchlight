@@ -4,39 +4,71 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "selftest = prove accuracy on real imagery with a known answer"
+        description: "selftest = prove accuracy; search = list EarthExplorer frames for a year; year = download, align and tile a year"
         required: true
-        default: selftest
+        default: search
         type: choice
-        options: [selftest]
+        options: [selftest, search, year]
+      year:
+        description: "Year of the aerial photos (for search / year)"
+        required: false
+        default: "1954"
+      datasets:
+        description: "EarthExplorer datasets, space separated (blank = all aerial collections)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
-  selftest:
-    if: inputs.mode == 'selftest'
+  run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - name: Install GDAL, OpenCV, SciPy
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq python3-gdal python3-opencv python3-scipy python3-numpy
+          sudo apt-get install -y -qq gdal-bin python3-gdal python3-opencv python3-scipy python3-numpy
           python3 -c "import cv2, scipy; print('opencv', cv2.__version__, 'scipy', scipy.__version__)"
-      - name: Check access to Kentucky image services
+
+      - name: Self-test on real imagery
+        if: inputs.mode == 'selftest'
+        run: python3 scripts/align/selftest.py out
+
+      - name: Check EarthExplorer secrets
+        if: inputs.mode != 'selftest'
+        env:
+          EE_USERNAME: ${{ secrets.EE_USERNAME }}
+          EE_TOKEN: ${{ secrets.EE_TOKEN }}
         run: |
-          U='https://kyraster.ky.gov/arcgis/rest/services/ImageServices/Ky_NAIP_2004_1M/ImageServer/exportImage?bbox=546481,4091056,552561,4097136&bboxSR=32616&imageSR=32616&size=500,500&format=png&f=image'
-          for ua in 'Porchlight aligner (github.com/DukeOEarl/Porchlight)' 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'; do
-            curl -s -o /tmp/k.png -w "UA[$ua] -> %{http_code} %{content_type} %{size_download}B\n" -A "$ua" "$U" || true
-          done
-          curl -s -o /dev/null -w "service info -> %{http_code}\n" 'https://kyraster.ky.gov/arcgis/rest/services/ImageServices/Ky_NAIP_2004_1M/ImageServer?f=json' || true
-          head -c 300 /tmp/k.png | strings | head -5 || true
-      - name: Align test frames
-        run: python3 scripts/align/selftest.py align-test
+          if [ -z "$EE_USERNAME" ] || [ -z "$EE_TOKEN" ]; then
+            echo "::error::Add EE_USERNAME and EE_TOKEN in Settings > Secrets and variables > Actions"; exit 1; fi
+          echo "EarthExplorer secrets are present"
+
+      - name: List frames
+        if: inputs.mode == 'search'
+        env:
+          EE_USERNAME: ${{ secrets.EE_USERNAME }}
+          EE_TOKEN: ${{ secrets.EE_TOKEN }}
+        run: python3 scripts/align/ee_fetch.py search "${{ inputs.year }}" ${{ inputs.datasets }} | tee out-search.txt
+
+      - name: Download, align and tile
+        if: inputs.mode == 'year'
+        env:
+          EE_USERNAME: ${{ secrets.EE_USERNAME }}
+          EE_TOKEN: ${{ secrets.EE_TOKEN }}
+        run: |
+          python3 scripts/align/ee_fetch.py download "${{ inputs.year }}" frames ${{ inputs.datasets }}
+          python3 scripts/align/build_year.py "${{ inputs.year }}" frames out
+          du -sh out/tiles/* || true
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: align-selftest
-          path: align-test
+          name: align-${{ inputs.mode }}-${{ inputs.year }}
+          path: |
+            out
+            out-search.txt
+          if-no-files-found: ignore
