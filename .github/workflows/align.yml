@@ -8,7 +8,7 @@ on:
         required: true
         default: search
         type: choice
-        options: [selftest, search, year, preview]
+        options: [selftest, search, year, preview, catalog]
       year:
         description: "Year of the aerial photos (for search / year)"
         required: false
@@ -50,6 +50,13 @@ jobs:
           if [ -z "$EE_USERNAME" ] || [ -z "$EE_TOKEN" ]; then
             echo "::error::Add EE_USERNAME and EE_TOKEN in Settings > Secrets and variables > Actions"; exit 1; fi
           echo "EarthExplorer secrets are present"
+
+      - name: Catalog every aerial collection and year
+        if: inputs.mode == 'catalog'
+        env:
+          EE_USERNAME: ${{ secrets.EE_USERNAME }}
+          EE_TOKEN: ${{ secrets.EE_TOKEN }}
+        run: python3 scripts/align/ee_fetch.py catalog | tee out-search.txt
 
       - name: List frames
         if: inputs.mode == 'search'

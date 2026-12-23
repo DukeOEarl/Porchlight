@@ -170,7 +170,41 @@ def save(url, base):
     print(f'  saved {os.path.basename(base)}{ext} ({len(data)/1e6:.1f} MB)', flush=True)
 
 
+def catalog(ee):
+    """Which aerial collections exist, and how many frames per year cover Warren County and Kentucky."""
+    names = {}
+    for kw in ['aerial', 'nhap', 'napp', 'doq', 'orthophoto', 'high resolution', 'declass']:
+        try:
+            for d in ee.call('dataset-search', {'catalog': 'EE', 'datasetName': kw}) or []:
+                names[d.get('datasetAlias') or d.get('datasetName')] = d.get('collectionName') or d.get('datasetFullName') or ''
+        except Exception as e:
+            print(f'dataset-search {kw}: {e}', flush=True)
+    print('Aerial-type datasets in EarthExplorer:')
+    for k, v in sorted(names.items()):
+        print(f'  {k:28s} {v}')
+    areas = {'Warren County': (WEST, SOUTH, EAST, NORTH), 'Kentucky': (-89.57, 36.50, -81.96, 39.15)}
+    for ds in sorted(names):
+        for area, (w, s_, e, n) in areas.items():
+            row = []
+            for year in range(1930, 2021):
+                flt = {'spatialFilter': {'filterType': 'mbr', 'lowerLeft': {'latitude': s_, 'longitude': w},
+                                         'upperRight': {'latitude': n, 'longitude': e}},
+                       'acquisitionFilter': {'start': f'{year}-01-01', 'end': f'{year}-12-31'}}
+                try:
+                    d = ee.call('scene-search', {'datasetName': ds, 'sceneFilter': flt, 'maxResults': 1, 'metadataType': 'summary'}, tries=2)
+                except Exception as ex:
+                    print(f'{ds}: {ex}', flush=True)
+                    break
+                hits = d.get('totalHits') or 0
+                if hits:
+                    row.append(f'{year}:{hits}')
+            if row:
+                print(f'\n{ds} | {area} | ' + ' '.join(row), flush=True)
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == 'catalog':
+        return catalog(EE())
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     cmd, year = sys.argv[1], int(sys.argv[2])
